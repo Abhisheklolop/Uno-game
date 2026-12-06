@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UNO: Show 'Em No Mercy — Online Multiplayer</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Toast Container -->
+    <div id="toast-container" class="toast-container" aria-live="polite"></div>
+
+    <!-- ==================== HOME / LANDING SCREEN ==================== -->
+    <section id="screen-home" class="screen screen-home active">
+      <div class="home-backdrop"></div>
+      <div class="home-container">
+        <header class="brand-header">
+          <div class="brand-pill">ONLINE P2P MULTIPLAYER • NO SERVER NEEDED</div>
+          <h1 class="brand-title">
+            <span class="uno-word">UNO</span>
+            <span class="nomercy-word">NO MERCY</span>
+          </h1>
+          <p class="brand-subtitle">
+            Stackable +2 / +4 / +6 / +10 • Color Roulette • 7-0 Hand Swaps • 25-Card Mercy Knockout
+          </p>
+        </header>
+
+        <div class="home-grid">
+          <!-- Profile & Play Card -->
+          <div class="glass-card play-panel">
+            <h2>Enter the Table</h2>
+
+            <div class="field-group">
+              <label for="input-player-name">Your Nickname</label>
+              <input id="input-player-name" type="text" maxlength="18" placeholder="e.g. Abhishek" autocomplete="nickname" />
+            </div>
+
+            <div class="field-group">
+              <label>Pick Your Avatar</label>
+              <div id="avatar-picker" class="avatar-picker"></div>
+            </div>
+
+            <div class="home-actions">
+              <button id="btn-create-room" class="btn btn-primary btn-lg">
+                <span>⚡ Create Online Room</span>
+                <small>Get a room code &amp; invite link for friends</small>
+              </button>
+
+              <div class="divider-or"><span>OR JOIN A FRIEND</span></div>
+
+              <div class="join-row">
+                <input id="input-room-code" type="text" maxlength="8" placeholder="ROOM CODE" class="code-input" />
+                <button id="btn-join-room" class="btn btn-accent">Join Room</button>
+              </div>
+
+              <button id="btn-play-solo" class="btn btn-ghost">
+                🤖 Play Solo vs AI Bots (Instant Practice)
+              </button>
+            </div>
+
+            <div id="home-status" class="status-banner hidden"></div>
+          </div>
+
+          <!-- Rules Preview Card -->
+          <div class="glass-card rules-preview">
+            <div class="rules-header">
+              <h2>What Makes It "No Mercy"?</h2>
+              <button id="btn-home-rules" class="btn btn-sm btn-outline">Full Card Guide</button>
+            </div>
+            <ul class="mercy-highlights">
+              <li>
+                <span class="hl-badge danger">💀 25</span>
+                <div>
+                  <strong>The Mercy Rule</strong>
+                  <p>Hit 25 cards in your hand and you're <em>immediately knocked out</em> of the round!</p>
+                </div>
+              </li>
+              <li>
+                <span class="hl-badge warn">+10</span>
+                <div>
+                  <strong>Brutal Stacking</strong>
+                  <p>Stack Draw cards of equal or higher value (+2 → +4 → +6 → +10) onto the next player.</p>
+                </div>
+              </li>
+              <li>
+                <span class="hl-badge info">🎰</span>
+                <div>
+                  <strong>Wild Color Roulette &amp; Discard All</strong>
+                  <p>Force opponents to draw until they hit a chosen color, or dump an entire color at once.</p>
+                </div>
+              </li>
+              <li>
+                <span class="hl-badge gold">7⇄0</span>
+                <div>
+                  <strong>7-0 Chaos</strong>
+                  <p>Play a <strong>7</strong> to swap hands with anyone; play a <strong>0</strong> so everyone passes hands!</p>
+                </div>
+              </li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== WAITING ROOM LOBBY ==================== -->
+    <section id="screen-lobby" class="screen screen-lobby">
+      <div class="lobby-wrapper">
+        <div class="lobby-topbar">
+          <button id="btn-leave-lobby" class="btn btn-ghost btn-sm">← Leave Room</button>
+          <div class="room-code-box">
+            <span class="label">ROOM CODE</span>
+            <strong id="lobby-room-code" class="code-value">------</strong>
+            <button id="btn-copy-code" class="btn btn-sm btn-outline" title="Copy Room Code">Copy</button>
+            <button id="btn-copy-link" class="btn btn-sm btn-accent" title="Copy Direct Invite Link">🔗 Copy Invite Link</button>
+          </div>
+        </div>
+
+        <div class="lobby-grid">
+          <!-- Players List -->
+          <div class="glass-card lobby-players-card">
+            <div class="card-head">
+              <h2>Players (<span id="lobby-player-count">1</span>/8)</h2>
+              <button id="btn-add-bot" class="btn btn-sm btn-outline">+ Add AI Bot</button>
+            </div>
+            <div id="lobby-player-list" class="lobby-player-list"></div>
+            <p class="lobby-hint" id="lobby-hint-text">Share the invite link or room code with your friends to join!</p>
+          </div>
+
+          <!-- House Rules -->
+          <div class="glass-card lobby-rules-card">
+            <h2>Table Rules</h2>
+            <div class="rule-rows">
+              <div class="rule-item">
+                <div>
+                  <strong>Mercy Knockout Limit</strong>
+                  <small>Players holding this many cards are eliminated</small>
+                </div>
+                <select id="rule-mercy-limit" class="rule-select">
+                  <option value="25" selected>25 Cards (Official)</option>
+                  <option value="20">20 Cards (Brutal)</option>
+                  <option value="30">30 Cards (Extended)</option>
+                  <option value="0">Off (Classic)</option>
+                </select>
+              </div>
+
+              <div class="rule-item">
+                <div>
+                  <strong>Draw Until Playable</strong>
+                  <small>Keep drawing until you find a playable card</small>
+                </div>
+                <label class="switch">
+                  <input id="rule-draw-until" type="checkbox" checked />
+                  <span class="slider"></span>
+                </label>
+              </div>
+
+              <div class="rule-item">
+                <div>
+                  <strong>7-0 Hand Swap</strong>
+                  <small>7 = Swap with target, 0 = Rotate all hands</small>
+                </div>
+                <label class="switch">
+                  <input id="rule-seven-zero" type="checkbox" checked />
+                  <span class="slider"></span>
+                </label>
+              </div>
+
+              <div class="rule-item">
+                <div>
+                  <strong>Stack Draw Penalties</strong>
+                  <small>Stack equal or higher (+2/+4/+6/+10)</small>
+                </div>
+                <label class="switch">
+                  <input id="rule-stacking" type="checkbox" checked />
+                  <span class="slider"></span>
+                </label>
+              </div>
+
+              <div class="rule-item">
+                <div>
+                  <strong>Turn Timer</strong>
+                  <small>Auto-draw if a player takes too long</small>
+                </div>
+                <select id="rule-turn-timer" class="rule-select">
+                  <option value="0" selected>Off</option>
+                  <option value="20">20 Seconds</option>
+                  <option value="30">30 Seconds</option>
+                  <option value="45">45 Seconds</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="lobby-start-area">
+              <button id="btn-start-game" class="btn btn-primary btn-lg full-width">
+                🔥 Start No Mercy Match
+              </button>
+              <div id="waiting-for-host-msg" class="waiting-host hidden">
+                Waiting for host to start the match...
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== GAME TABLE SCREEN ==================== -->
+    <section id="screen-game" class="screen screen-game">
+      <!-- Top HUD -->
+      <header class="game-hud">
+        <div class="hud-left">
+          <button id="btn-leave-game" class="btn btn-sm btn-ghost">Exit</button>
+          <span class="hud-badge" id="hud-room-badge">ROOM: ----</span>
+          <span class="hud-badge mercy-badge" id="hud-mercy-badge">💀 Mercy: 25</span>
+        </div>
+
+        <div class="hud-center">
+          <div id="event-banner" class="event-banner info">
+            <strong id="event-title">NO MERCY!</strong>
+            <span id="event-subtitle">Match starting...</span>
+          </div>
+        </div>
+
+        <div class="hud-right">
+          <span id="hud-timer" class="hud-badge timer-badge hidden">⏱ 30s</span>
+          <button id="btn-toggle-sound" class="btn btn-sm btn-outline" title="Toggle Sound">🔊</button>
+          <button id="btn-game-rules" class="btn btn-sm btn-outline">Rules</button>
+          <button id="btn-toggle-chat" class="btn btn-sm btn-outline">
+            💬 <span id="chat-unread-dot" class="unread-dot hidden"></span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Opponents Strip -->
+      <div id="opponents-row" class="opponents-row"></div>
+
+      <!-- Center Arena -->
+      <main class="table-arena">
+        <div class="arena-cluster">
+          <!-- Draw Pile -->
+          <div class="pile-slot">
+            <button id="btn-draw-pile" class="draw-pile-btn" title="Draw Card">
+              <div class="uno-card card-back">
+                <div class="card-inner-oval">
+                  <span class="uno-back-logo">NO<br/>MERCY</span>
+                </div>
+              </div>
+              <span id="draw-pile-count" class="pile-count-pill">100</span>
+              <span id="draw-action-label" class="draw-action-label hidden">DRAW</span>
+            </button>
+            <button id="btn-pass-turn" class="btn btn-sm btn-outline hidden">Pass Turn</button>
+          </div>
+
+          <!-- Active Color & Direction & Stack -->
+          <div class="center-status-column">
+            <div id="direction-indicator" class="direction-indicator" title="Play Direction">
+              <span id="direction-arrow">↻</span>
+              <small id="direction-text">Clockwise</small>
+            </div>
+
+            <div id="active-color-orb" class="active-color-orb color-red" title="Active Color">
+              <span id="active-color-label">RED</span>
+            </div>
+
+            <div id="stack-counter-pill" class="stack-counter-pill hidden">
+              STACK: +<span id="stack-counter-val">0</span>
+            </div>
+          </div>
+
+          <!-- Discard Pile -->
+          <div class="pile-slot">
+            <div id="discard-pile-slot" class="discard-pile-slot"></div>
+            <span class="pile-caption">Discard</span>
+          </div>
+        </div>
+
+        <!-- Compact Table Log (last 3 events) -->
+        <div id="mini-log" class="mini-log"></div>
+      </main>
+
+      <!-- Bottom Player Controls & Hand -->
+      <footer class="player-dock">
+        <div class="dock-toolbar">
+          <div class="my-status-pill">
+            <span id="my-avatar-badge" class="my-avatar">😈</span>
+            <div>
+              <strong id="my-name-label">You</strong>
+              <div class="my-mercy-row">
+                <span id="my-card-count">7 cards</span>
+                <div class="mercy-bar-track">
+                  <div id="my-mercy-fill" class="mercy-bar-fill" style="width: 28%"></div>
+                </div>
+              </div>
+            </div>
+            <span id="my-turn-badge" class="turn-pill hidden">YOUR TURN</span>
+          </div>
+
+          <div class="dock-action-buttons">
+            <button id="btn-call-uno" class="btn btn-uno hidden">🔥 UNO!</button>
+            <div id="catch-uno-container" class="catch-uno-container"></div>
+            <div class="reaction-strip">
+              <button class="reaction-btn" data-emoji="😈" title="Evil Laugh">😈</button>
+              <button class="reaction-btn" data-emoji="💀" title="Dead">💀</button>
+              <button class="reaction-btn" data-emoji="😭" title="Cry">😭</button>
+              <button class="reaction-btn" data-emoji="🔥" title="Fire">🔥</button>
+              <button class="reaction-btn" data-emoji="🤡" title="Clown">🤡</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="my-hand" class="player-hand"></div>
+      </footer>
+
+      <!-- Slide-over Chat & Log Drawer -->
+      <aside id="chat-drawer" class="chat-drawer hidden">
+        <div class="drawer-header">
+          <h3>Table Chat &amp; Log</h3>
+          <button id="btn-close-chat" class="btn btn-sm btn-ghost">✕</button>
+        </div>
+        <div id="chat-messages" class="chat-messages"></div>
+        <form id="chat-form" class="chat-form">
+          <input id="chat-input" type="text" maxlength="140" placeholder="Send a message..." autocomplete="off" />
+          <button type="submit" class="btn btn-sm btn-primary">Send</button>
+        </form>
+      </aside>
+    </section>
+
+    <!-- ==================== MODALS ==================== -->
+
+    <!-- Color Picker Modal (Wild / Roulette) -->
+    <div id="modal-color-picker" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-backdrop"></div>
+      <div class="modal-card color-modal">
+        <h2 id="color-modal-title">Choose Active Color</h2>
+        <p id="color-modal-subtitle">Select the color for the next turn</p>
+        <div class="color-quad-grid">
+          <button class="color-quad red" data-color="red">RED</button>
+          <button class="color-quad blue" data-color="blue">BLUE</button>
+          <button class="color-quad green" data-color="green">GREEN</button>
+          <button class="color-quad yellow" data-color="yellow">YELLOW</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 7-Swap Target Modal -->
+    <div id="modal-swap-picker" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-backdrop"></div>
+      <div class="modal-card">
+        <h2>Lucky 7 — Swap Hands!</h2>
+        <p>Pick an opponent to trade your entire hand with:</p>
+        <div id="swap-target-list" class="swap-target-list"></div>
+      </div>
+    </div>
+
+    <!-- Round Over / Victory Modal -->
+    <div id="modal-round-over" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-backdrop"></div>
+      <div class="modal-card victory-modal">
+        <div class="trophy-icon">🏆</div>
+        <h2 id="victory-title">Player Wins!</h2>
+        <p id="victory-subtitle">Emptied their hand!</p>
+        <div id="victory-standings" class="victory-standings"></div>
+        <div class="victory-actions">
+          <button id="btn-play-again" class="btn btn-primary btn-lg">🔄 Play Again</button>
+          <button id="btn-back-lobby" class="btn btn-outline">Back to Lobby</button>
+        </div>
+        <p id="victory-wait-host" class="waiting-host hidden">Waiting for host to start the next round...</p>
+      </div>
+    </div>
+
+    <!-- Rules & Card Guide Modal -->
+    <div id="modal-rules" class="modal hidden" role="dialog" aria-modal="true">
+      <div class="modal-backdrop" id="rules-backdrop"></div>
+      <div class="modal-card rules-modal">
+        <div class="modal-head">
+          <h2>UNO: Show 'Em No Mercy — Guide</h2>
+          <button id="btn-close-rules" class="btn btn-sm btn-ghost">✕</button>
+        </div>
+        <div class="rules-scroll">
+          <h3>Core No Mercy Rules</h3>
+          <ul>
+            <li><strong>Mercy Rule (25 Cards):</strong> If your hand ever reaches 25 cards (or the host's chosen limit), you are immediately <strong>Knocked Out</strong>! Last survivor or first to 0 cards wins.</li>
+            <li><strong>Stacking:</strong> When hit with +2, +4, Wild Reverse +4, +6, or +10, you can stack any Draw card of <strong>equal or higher</strong> value onto the next player!</li>
+            <li><strong>Draw Until Playable:</strong> No playable card? Keep drawing until you pull one you can play (unless you hit the Mercy Limit first!).</li>
+            <li><strong>7-0 Rule:</strong> Playing a <strong>7</strong> lets you swap hands with any opponent. Playing a <strong>0</strong> forces everyone to pass their hand in the play direction.</li>
+            <li><strong>Call UNO!:</strong> Press <strong>UNO!</strong> when you have 1–2 cards left, or opponents can click <strong>CATCH!</strong> to hit you with +2 cards.</li>
+          </ul>
+          <h3>Special Action &amp; Wild Cards</h3>
+          <div class="card-guide-grid">
+            <div class="guide-item"><strong>Skip Everyone</strong><span>Skips all other players — you immediately play again!</span></div>
+            <div class="guide-item"><strong>Discard All</strong><span>Discards this card PLUS every card of the same color in your hand!</span></div>
+            <div class="guide-item"><strong>Draw +4 (Colored)</strong><span>Adds +4 to the stack. Only +4, Reverse +4, +6, or +10 can stack on it.</span></div>
+            <div class="guide-item"><strong>Wild Reverse +4</strong><span>Reverses direction, picks color, adds +4 to stack. (In 2P, targets opponent!)</span></div>
+            <div class="guide-item"><strong>Wild Color Roulette</strong><span>Next player picks a color and draws cards until they pull that exact color!</span></div>
+            <div class="guide-item"><strong>Wild +6 &amp; Wild +10</strong><span>Pick the active color and add +6 or +10 to the incoming draw stack!</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PeerJS with fallback -->
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"
+          onerror="var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';document.head.appendChild(s);"></script>
+  <script defer src="js/audio.js"></script>
+  <script defer src="js/engine.js"></script>
+  <script defer src="js/bot.js"></script>
+  <script defer src="js/network.js"></script>
+  <script defer src="js/ui.js"></script>
+</body>
+</html>
