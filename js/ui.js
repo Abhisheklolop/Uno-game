@@ -169,7 +169,11 @@
     const params = new URLSearchParams(global.location.search);
     const urlRoom = params.get('room');
     if (urlRoom) {
-      $('input-room-code').value = urlRoom.toUpperCase();
+      const code = urlRoom.trim().toUpperCase();
+      $('input-room-code').value = code;
+      const statusEl = $('home-status');
+      statusEl.classList.remove('hidden');
+      statusEl.textContent = `Invite link detected for Room ${code}! Enter your name and tap Join Room.`;
     }
 
     bindHomeEvents();
