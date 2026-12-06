@@ -1,10 +1,11 @@
 /**
- * UNO Show 'Em No Mercy — UI Controller & Card Renderer
+ * UNO Show 'Em No Mercy — UI Controller, Dashboard & Mobile-Ready Table
  */
 (function (global) {
   'use strict';
 
   const AVATARS = ['😈', '🔥', '🦊', '🐉', '⚡', '👑', '🎭', '🦈', '👾', '💀'];
+  const STATS_KEY = 'uno_nomercy_dashboard_v1';
 
   const $ = (id) => document.getElementById(id);
 
@@ -15,9 +16,122 @@
   let lastChatCount = 0;
   let chatOpen = false;
   let timerInterval = null;
+  let recordedMatchKey = null;
 
   const Audio = global.UnoNoMercy.Audio;
-  const Engine = global.UnoNoMercy.Engine;
+  const Cards = global.UnoNoMercy.Cards;
+
+  const SAMPLE_DASHBOARD = {
+    isSampleSeeded: true,
+    matches: 6,
+    wins: 3,
+    kos: 5,
+    peakStack: 16,
+    leaderboard: [
+      { name: 'You (Sample)', avatar: '😈', wins: 3, kos: 5 },
+      { name: 'Viper (Bot)', avatar: '🤖', wins: 2, kos: 4 },
+      { name: 'Blaze (Bot)', avatar: '🦊', wins: 1, kos: 3 },
+      { name: 'Nova (Bot)', avatar: '🐉', wins: 0, kos: 2 },
+    ],
+    recentMatches: [
+      {
+        id: 'sample_1',
+        winner: 'You',
+        avatar: '😈',
+        reason: 'Emptied hand (0 cards)',
+        peakStack: 16,
+        kos: 2,
+        when: 'Sample Match',
+      },
+      {
+        id: 'sample_2',
+        winner: 'Viper (Bot)',
+        avatar: '🤖',
+        reason: 'Last survivor (25-Card Mercy)',
+        peakStack: 12,
+        kos: 3,
+        when: 'Sample Match',
+      },
+      {
+        id: 'sample_3',
+        winner: 'You',
+        avatar: '😈',
+        reason: 'Last survivor (25-Card Mercy)',
+        peakStack: 10,
+        kos: 1,
+        when: 'Sample Match',
+      },
+    ],
+  };
+
+  function loadDashboardStats() {
+    try {
+      const raw = localStorage.getItem(STATS_KEY);
+      if (raw) return JSON.parse(raw);
+    } catch (_) {}
+    return JSON.parse(JSON.stringify(SAMPLE_DASHBOARD));
+  }
+
+  function saveDashboardStats(data) {
+    try {
+      localStorage.setItem(STATS_KEY, JSON.stringify(data));
+    } catch (_) {}
+  }
+
+  function recordCompletedMatch(game, myPlayerId) {
+    const key = `${game.roundNumber}_${game.winnerId}_${game.logs.length}`;
+    if (recordedMatchKey === key) return;
+    recordedMatchKey = key;
+
+    const stats = loadDashboardStats();
+    // If still showing pure sample numbers on first real match, transition smoothly or increment
+    if (stats.isSampleSeeded) {
+      stats.isSampleSeeded = false;
+    }
+
+    const winner = game.players.find((p) => p.id === game.winnerId);
+    const me = game.players.find((p) => p.id === myPlayerId);
+    const iWon = Boolean(winner && winner.id === myPlayerId);
+    const kos = game.knockoutsCount || game.players.filter((p) => p.eliminated).length;
+    const peak = game.peakStack || 0;
+
+    stats.matches += 1;
+    if (iWon) stats.wins += 1;
+    stats.kos += kos;
+    stats.peakStack = Math.max(stats.peakStack || 0, peak);
+
+    if (winner) {
+      const displayName = winner.id === myPlayerId ? (me ? me.name : 'You') : winner.name;
+      let lbEntry = stats.leaderboard.find(
+        (x) => x.name === displayName || (winner.id === myPlayerId && x.name === 'You (Sample)')
+      );
+      if (!lbEntry) {
+        lbEntry = { name: displayName, avatar: winner.avatar, wins: 0, kos: 0 };
+        stats.leaderboard.push(lbEntry);
+      } else if (winner.id === myPlayerId) {
+        lbEntry.name = displayName;
+        lbEntry.avatar = winner.avatar;
+      }
+      lbEntry.wins += 1;
+      lbEntry.kos += kos;
+      stats.leaderboard.sort((a, b) => b.wins - a.wins || b.kos - a.kos);
+      stats.leaderboard = stats.leaderboard.slice(0, 6);
+
+      stats.recentMatches.unshift({
+        id: 'm_' + Date.now(),
+        winner: displayName,
+        avatar: winner.avatar,
+        reason: game.winReason || 'Round finished',
+        peakStack: peak,
+        kos,
+        when: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      });
+      stats.recentMatches = stats.recentMatches.slice(0, 8);
+    }
+
+    saveDashboardStats(stats);
+    renderDashboard();
+  }
 
   const roomManager = new global.UnoNoMercy.RoomManager({
     onSync: handleSync,
@@ -34,7 +148,6 @@
     onError: (msg) => {
       $('home-status').classList.add('hidden');
       showToast(msg, 'error');
-      // If we're stuck on lobby/game after disconnect, return home
       if (!latestSync || roomManager.mode === null) {
         showScreen('home');
       }
@@ -46,11 +159,13 @@
   // --- Initialization ---
   function init() {
     renderAvatarPicker();
+    renderHomeCardPreview();
+    renderCardGallery();
+    renderDashboard();
 
     const savedName = localStorage.getItem('uno_name') || '';
     if (savedName) $('input-player-name').value = savedName;
 
-    // Auto-fill room code from ?room=CODE invite URL
     const params = new URLSearchParams(global.location.search);
     const urlRoom = params.get('room');
     if (urlRoom) {
@@ -81,6 +196,84 @@
     }
   }
 
+  function renderHomeCardPreview() {
+    const strip = $('home-card-strip');
+    if (!strip) return;
+    strip.innerHTML = '';
+    const showcase = Cards.getShowcaseCards().slice(0, 4);
+    for (const item of showcase) {
+      strip.appendChild(Cards.createCardElement(item.card, false, false));
+    }
+  }
+
+  function renderCardGallery() {
+    const grid = $('card-gallery-grid');
+    if (!grid) return;
+    grid.innerHTML = '';
+    for (const item of Cards.getShowcaseCards()) {
+      const row = document.createElement('div');
+      row.className = 'gallery-card-item';
+      row.appendChild(Cards.createCardElement(item.card, false, false));
+
+      const info = document.createElement('div');
+      info.className = 'gallery-card-info';
+      info.innerHTML = `<strong>${escapeHtml(item.title)}</strong><p>${escapeHtml(item.desc)}</p>`;
+      row.appendChild(info);
+      grid.appendChild(row);
+    }
+  }
+
+  function renderDashboard() {
+    const stats = loadDashboardStats();
+    const rate = stats.matches > 0 ? Math.round((stats.wins / stats.matches) * 100) : 0;
+
+    $('kpi-matches').textContent = stats.matches;
+    $('kpi-wins').textContent = stats.wins;
+    $('kpi-winrate').textContent = `${rate}% Win Rate`;
+    $('kpi-kos').textContent = stats.kos;
+    $('kpi-peak-stack').textContent = `+${stats.peakStack || 0}`;
+    $('kpi-mode-note').textContent = stats.isSampleSeeded ? 'Sample Data (Play to Update)' : 'Live + Sample History';
+
+    const lb = $('dash-leaderboard');
+    lb.innerHTML = '';
+    stats.leaderboard.forEach((p, idx) => {
+      const row = document.createElement('div');
+      row.className = 'dash-row';
+      row.innerHTML = `
+        <div class="dash-row-left">
+          <span class="dash-rank">${idx + 1}</span>
+          <span>${p.avatar}</span>
+          <div>
+            <strong>${escapeHtml(p.name)}</strong>
+            <span class="dash-row-sub">${p.kos} Mercy KOs</span>
+          </div>
+        </div>
+        <strong>${p.wins} Wins</strong>`;
+      lb.appendChild(row);
+    });
+
+    const recent = $('dash-recent-matches');
+    recent.innerHTML = '';
+    if (stats.recentMatches.length === 0) {
+      recent.innerHTML = '<div class="dash-row"><span>No matches recorded yet. Start a match!</span></div>';
+    } else {
+      for (const m of stats.recentMatches) {
+        const row = document.createElement('div');
+        row.className = 'dash-row';
+        row.innerHTML = `
+          <div class="dash-row-left">
+            <span>${m.avatar}</span>
+            <div>
+              <strong>${escapeHtml(m.winner)} won</strong>
+              <span class="dash-row-sub">${escapeHtml(m.reason)} • Peak +${m.peakStack} • ${m.kos} KO</span>
+            </div>
+          </div>
+          <span class="dash-pill">${escapeHtml(m.when)}</span>`;
+        recent.appendChild(row);
+      }
+    }
+  }
+
   function getPlayerProfile() {
     const raw = $('input-player-name').value.trim();
     const name = raw || 'Player_' + Math.floor(100 + Math.random() * 899);
@@ -89,6 +282,21 @@
   }
 
   function bindHomeEvents() {
+    // Home Tabs
+    document.querySelectorAll('.home-tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        const target = tab.getAttribute('data-tab');
+        document.querySelectorAll('.home-tab').forEach((t) => {
+          const active = t === tab;
+          t.classList.toggle('active', active);
+          t.setAttribute('aria-selected', String(active));
+        });
+        document.querySelectorAll('.home-tab-panel').forEach((p) => p.classList.remove('active'));
+        $('tab-' + target).classList.add('active');
+        Audio.pop();
+      });
+    });
+
     $('btn-create-room').addEventListener('click', () => {
       const { name, avatar } = getPlayerProfile();
       Audio.ensureContext();
@@ -106,10 +314,29 @@
       if (e.key === 'Enter') $('btn-join-room').click();
     });
 
-    $('btn-play-solo').addEventListener('click', () => {
+    const startSolo = () => {
       const { name, avatar } = getPlayerProfile();
       Audio.ensureContext();
       roomManager.startLocalRoom(name, avatar);
+    };
+
+    $('btn-play-solo').addEventListener('click', startSolo);
+    $('btn-dash-quickplay').addEventListener('click', startSolo);
+    $('btn-gallery-play').addEventListener('click', startSolo);
+
+    $('btn-reset-stats').addEventListener('click', () => {
+      const fresh = {
+        isSampleSeeded: false,
+        matches: 0,
+        wins: 0,
+        kos: 0,
+        peakStack: 0,
+        leaderboard: [],
+        recentMatches: [],
+      };
+      saveDashboardStats(fresh);
+      renderDashboard();
+      showToast('Dashboard stats cleared!', 'info');
     });
 
     $('btn-home-rules').addEventListener('click', () => {
@@ -162,6 +389,7 @@
 
     $('btn-start-game').addEventListener('click', () => {
       Audio.ensureContext();
+      recordedMatchKey = null;
       roomManager.startGame();
     });
   }
@@ -171,11 +399,17 @@
       roomManager.destroy();
       latestSync = null;
       clearInterval(timerInterval);
+      renderDashboard();
       showScreen('home');
     });
 
     $('btn-draw-pile').addEventListener('click', () => {
       roomManager.sendAction({ type: 'DRAW_CARD' });
+      Audio.drawCard();
+    });
+
+    $('btn-auto-draw').addEventListener('click', () => {
+      roomManager.sendAction({ type: 'AUTO_DRAW' });
       Audio.drawCard();
     });
 
@@ -244,6 +478,7 @@
     });
 
     $('btn-play-again').addEventListener('click', () => {
+      recordedMatchKey = null;
       roomManager.startGame();
     });
 
@@ -296,14 +531,12 @@
     $('lobby-room-code').textContent = lobby.roomCode;
     $('lobby-player-count').textContent = lobby.players.length;
 
-    const copyLinkBtn = $('btn-copy-link');
-    const copyCodeBtn = $('btn-copy-code');
     const isLocal = mode === 'local';
-    copyLinkBtn.classList.toggle('hidden', isLocal);
-    copyCodeBtn.classList.toggle('hidden', isLocal);
+    $('btn-copy-link').classList.toggle('hidden', isLocal);
+    $('btn-copy-code').classList.toggle('hidden', isLocal);
     $('lobby-hint-text').textContent = isLocal
       ? 'Solo Practice Mode: Add or remove AI bots and test your No Mercy strategy!'
-      : 'Share the invite link or room code with friends. Up to 8 players!';
+      : 'Share the invite link or room code with friends. Works on desktop & mobile!';
 
     const list = $('lobby-player-list');
     list.innerHTML = '';
@@ -355,7 +588,6 @@
       list.appendChild(row);
     }
 
-    // Sync Rules Controls
     const r = lobby.rules;
     $('rule-mercy-limit').value = String(r.mercyLimit);
     $('rule-draw-until').checked = Boolean(r.drawUntilPlayable);
@@ -363,7 +595,6 @@
     $('rule-stacking').checked = Boolean(r.stackingRule);
     $('rule-turn-timer').value = String(r.turnTimeLimit || 0);
 
-    // Disable rule editing & start for guests
     $('btn-add-bot').classList.toggle('hidden', !isHost);
     $('rule-mercy-limit').disabled = !isHost;
     $('rule-draw-until').disabled = !isHost;
@@ -381,23 +612,28 @@
     const me = game.players.find((p) => p.id === myPlayerId);
     const mercyLimit = game.rules.mercyLimit;
 
-    // HUD
     $('hud-room-badge').textContent = 'ROOM: ' + lobby.roomCode;
     $('hud-mercy-badge').textContent = mercyLimit > 0 ? `💀 Mercy: ${mercyLimit}` : '∞ Classic';
 
     if (game.lastEvent) {
+      const tone = game.lastEvent.tone || 'info';
       const banner = $('event-banner');
-      banner.className = 'event-banner ' + (game.lastEvent.tone || 'info');
+      banner.className = 'event-banner ' + tone;
       $('event-title').textContent = game.lastEvent.title;
       $('event-subtitle').textContent = game.lastEvent.subtitle;
 
+      const mobBanner = $('mobile-event-strip');
+      mobBanner.className = 'mobile-event-strip ' + tone;
+      $('mobile-event-title').textContent = game.lastEvent.title;
+      $('mobile-event-sub').textContent = game.lastEvent.subtitle;
+
       if (game.lastEvent.id !== lastEventId) {
         lastEventId = game.lastEvent.id;
-        if (game.lastEvent.tone === 'danger' && game.lastEvent.title.includes('KNOCKOUT')) {
+        if (tone === 'danger' && game.lastEvent.title.includes('KNOCKOUT')) {
           Audio.knockout();
-        } else if (game.lastEvent.tone === 'danger' && game.pendingDraw > 0) {
+        } else if (tone === 'danger' && game.pendingDraw > 0) {
           Audio.dangerStack();
-        } else if (game.lastEvent.tone === 'win') {
+        } else if (tone === 'win') {
           Audio.win();
         } else {
           Audio.playCard();
@@ -405,20 +641,15 @@
       }
     }
 
-    // Notify sound when it becomes your turn
     const isMyTurn = game.phase === 'PLAYING' && game.currentPlayerId === myPlayerId;
     if (isMyTurn && lastTurnOwner !== myPlayerId) {
       Audio.yourTurn();
     }
     lastTurnOwner = game.currentPlayerId;
 
-    // Timer HUD
     updateTurnTimerHUD(game);
-
-    // Opponents
     renderOpponents(game, myPlayerId, isHost);
 
-    // Center Arena
     $('draw-pile-count').textContent = game.drawPileCount;
     $('direction-arrow').textContent = game.direction === 1 ? '↻' : '↺';
     $('direction-text').textContent = game.direction === 1 ? 'Clockwise' : 'Counter-CW';
@@ -435,7 +666,6 @@
       stackPill.classList.add('hidden');
     }
 
-    // Draw pile button state
     const drawBtn = $('btn-draw-pile');
     const drawLabel = $('draw-action-label');
     const hasPlayable = game.playableCardIds.length > 0;
@@ -455,29 +685,27 @@
       }
     }
 
-    // Pass Turn button (when Draw-1 or after drawing a playable card)
+    const canAutoDraw = isMyTurn && game.pendingDraw === 0 && !hasPlayable && game.rules.drawUntilPlayable;
+    $('btn-auto-draw').classList.toggle('hidden', !canAutoDraw);
+
     const canPass = isMyTurn && game.pendingDraw === 0 && game.drawnThisTurn && (!game.rules.drawUntilPlayable || hasPlayable);
     $('btn-pass-turn').classList.toggle('hidden', !canPass);
 
-    // Discard Pile Top Card
     const discardSlot = $('discard-pile-slot');
     discardSlot.innerHTML = '';
     if (game.topCard) {
-      discardSlot.appendChild(createCardElement(game.topCard, false, false));
+      discardSlot.appendChild(Cards.createCardElement(game.topCard, false, false));
     }
 
-    // Mini log
     const miniLog = $('mini-log');
     miniLog.innerHTML = '';
-    const recentLogs = game.logs.slice(-3);
-    for (const entry of recentLogs) {
+    for (const entry of game.logs.slice(-3)) {
       const div = document.createElement('div');
       div.className = 'mini-log-line ' + (entry.tone || '');
       div.textContent = entry.text;
       miniLog.appendChild(div);
     }
 
-    // My Status & Hand
     if (me) {
       $('my-avatar-badge').textContent = me.avatar;
       $('my-name-label').textContent = me.name + (me.eliminated ? ' (KNOCKED OUT 💀)' : '');
@@ -491,12 +719,10 @@
 
       $('my-turn-badge').classList.toggle('hidden', !isMyTurn && game.pendingActorId !== myPlayerId);
 
-      // UNO Shout Button
       const showUnoBtn = !me.eliminated && me.cardCount <= 2 && !me.calledUno;
       $('btn-call-uno').classList.toggle('hidden', !showUnoBtn);
     }
 
-    // Catch UNO buttons for vulnerable opponents
     const catchWrap = $('catch-uno-container');
     catchWrap.innerHTML = '';
     if (me && !me.eliminated) {
@@ -516,13 +742,16 @@
     renderMyHand(game, isMyTurn);
     renderChat(chat);
     renderModals(game, myPlayerId, isHost);
+
+    if (game.phase === 'ROUND_OVER') {
+      recordCompletedMatch(game, myPlayerId);
+    }
   }
 
   function renderOpponents(game, myPlayerId, isHost) {
     const row = $('opponents-row');
     row.innerHTML = '';
 
-    // Order opponents starting from seat after me
     const myIdx = game.players.findIndex((p) => p.id === myPlayerId);
     const ordered = [];
     for (let i = 1; i < game.players.length; i++) {
@@ -567,7 +796,7 @@
         cnt.appendChild(ko);
       } else {
         const txt = document.createElement('span');
-        txt.textContent = mercyLimit > 0 ? `${p.cardCount}/${mercyLimit} cards` : `${p.cardCount} cards`;
+        txt.textContent = mercyLimit > 0 ? `${p.cardCount}/${mercyLimit}` : `${p.cardCount} cards`;
         cnt.appendChild(txt);
         if (p.cardCount === 1 && p.calledUno) {
           const uno = document.createElement('span');
@@ -579,7 +808,6 @@
       meta.appendChild(cnt);
       chip.appendChild(meta);
 
-      // Host can remove a permanently disconnected human mid-game
       if (isHost && !p.isBot && !p.connected && !p.eliminated) {
         const kick = document.createElement('button');
         kick.className = 'btn btn-sm btn-ghost';
@@ -598,7 +826,6 @@
     handEl.innerHTML = '';
     const playableSet = new Set(game.playableCardIds);
 
-    // Sort hand cleanly by color then type/value for easy scanning
     const colorOrder = { red: 0, blue: 1, green: 2, yellow: 3, wild: 4 };
     const sorted = game.myHand.slice().sort((a, b) => {
       if (colorOrder[a.color] !== colorOrder[b.color]) {
@@ -610,7 +837,7 @@
 
     for (const card of sorted) {
       const canPlay = playableSet.has(card.id);
-      const cardEl = createCardElement(card, isMyTurn, canPlay);
+      const cardEl = Cards.createCardElement(card, isMyTurn, canPlay);
       if (isMyTurn && canPlay) {
         cardEl.addEventListener('click', () => {
           roomManager.sendAction({ type: 'PLAY_CARD', cardId: card.id });
@@ -620,95 +847,7 @@
     }
   }
 
-  function createCardElement(card, isMyTurn, isPlayable) {
-    const el = document.createElement('div');
-    el.className = `uno-card color-${card.color}`;
-    if (isMyTurn) {
-      el.classList.add(isPlayable ? 'playable' : 'unplayable');
-    } else {
-      el.classList.add('idle-view');
-    }
-
-    const face = document.createElement('div');
-    face.className = 'uno-card-face';
-
-    const oval = document.createElement('div');
-    oval.className = 'card-oval';
-    face.appendChild(oval);
-
-    const pipText = getCardPip(card);
-    const tl = document.createElement('span');
-    tl.className = 'card-pip tl';
-    tl.textContent = pipText;
-    face.appendChild(tl);
-
-    const br = document.createElement('span');
-    br.className = 'card-pip br';
-    br.textContent = pipText;
-    face.appendChild(br);
-
-    const center = document.createElement('div');
-    center.className = 'card-center';
-    center.innerHTML = getCardCenterHtml(card);
-    face.appendChild(center);
-
-    el.appendChild(face);
-    return el;
-  }
-
-  function getCardPip(card) {
-    const { CARD_TYPES } = Engine;
-    switch (card.type) {
-      case CARD_TYPES.NUMBER: return String(card.value);
-      case CARD_TYPES.SKIP: return '⊘';
-      case CARD_TYPES.REVERSE: return '⇄';
-      case CARD_TYPES.SKIP_EVERYONE: return '⊘⊘';
-      case CARD_TYPES.DISCARD_ALL: return 'ALL';
-      case CARD_TYPES.DRAW_2: return '+2';
-      case CARD_TYPES.DRAW_4: return '+4';
-      case CARD_TYPES.WILD_REVERSE_DRAW_4: return '⇄+4';
-      case CARD_TYPES.WILD_ROULETTE: return '🎰';
-      case CARD_TYPES.WILD_DRAW_6: return '+6';
-      case CARD_TYPES.WILD_DRAW_10: return '+10';
-      default: return '?';
-    }
-  }
-
-  function getCardCenterHtml(card) {
-    const { CARD_TYPES } = Engine;
-    switch (card.type) {
-      case CARD_TYPES.NUMBER: {
-        const underline = card.value === 6 || card.value === 9 ? ' underline' : '';
-        const sub = card.value === 7 ? '<span class="card-center-sub">SWAP</span>' : card.value === 0 ? '<span class="card-center-sub">PASS</span>' : '';
-        return `<span class="card-center-num${underline}">${card.value}</span>${sub}`;
-      }
-      case CARD_TYPES.SKIP:
-        return `<span class="card-center-icon">⊘</span><span class="card-center-sub">SKIP</span>`;
-      case CARD_TYPES.REVERSE:
-        return `<span class="card-center-icon">⇄</span><span class="card-center-sub">REVERSE</span>`;
-      case CARD_TYPES.SKIP_EVERYONE:
-        return `<span class="card-center-icon">⊘⊘</span><span class="card-center-sub">SKIP ALL</span>`;
-      case CARD_TYPES.DISCARD_ALL:
-        return `<span class="card-center-icon">🃏</span><span class="card-center-sub">DISCARD ALL</span>`;
-      case CARD_TYPES.DRAW_2:
-        return `<span class="card-center-num">+2</span><span class="card-center-sub">DRAW</span>`;
-      case CARD_TYPES.DRAW_4:
-        return `<span class="card-center-num">+4</span><span class="card-center-sub">DRAW</span>`;
-      case CARD_TYPES.WILD_REVERSE_DRAW_4:
-        return `<div class="wild-ring-badge"><span>+4</span></div><span class="card-center-sub">REV +4</span>`;
-      case CARD_TYPES.WILD_ROULETTE:
-        return `<div class="wild-ring-badge"><span>🎰</span></div><span class="card-center-sub">ROULETTE</span>`;
-      case CARD_TYPES.WILD_DRAW_6:
-        return `<div class="wild-ring-badge"><span>+6</span></div><span class="card-center-sub">NO MERCY</span>`;
-      case CARD_TYPES.WILD_DRAW_10:
-        return `<div class="wild-ring-badge"><span>+10</span></div><span class="card-center-sub">BRUTAL</span>`;
-      default:
-        return '?';
-    }
-  }
-
   function renderModals(game, myPlayerId, isHost) {
-    // 1. Color Picker (Wild OR Roulette)
     const needColor =
       (game.phase === 'CHOOSE_COLOR' || game.phase === 'ROULETTE_PICK') &&
       game.pendingActorId === myPlayerId;
@@ -724,7 +863,6 @@
       }
     }
 
-    // 2. 7-Swap Modal
     const needSwap = game.phase === 'CHOOSE_SWAP' && game.pendingActorId === myPlayerId;
     const swapModal = $('modal-swap-picker');
     swapModal.classList.toggle('hidden', !needSwap);
@@ -745,7 +883,6 @@
       }
     }
 
-    // 3. Round Over Modal
     const roundOver = game.phase === 'ROUND_OVER';
     const victoryModal = $('modal-round-over');
     victoryModal.classList.toggle('hidden', !roundOver);

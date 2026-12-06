@@ -533,6 +533,9 @@
         case 'DRAW_CARD':
           res = Engine.drawCard(this.gameState, playerId);
           break;
+        case 'AUTO_DRAW':
+          res = Engine.drawUntilPlayableAction(this.gameState, playerId);
+          break;
         case 'PASS_TURN':
           res = Engine.passTurn(this.gameState, playerId);
           break;

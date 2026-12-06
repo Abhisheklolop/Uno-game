@@ -2,7 +2,9 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#090d16" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
   <title>UNO: Show 'Em No Mercy — Online Multiplayer</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -14,93 +16,177 @@
     <!-- Toast Container -->
     <div id="toast-container" class="toast-container" aria-live="polite"></div>
 
-    <!-- ==================== HOME / LANDING SCREEN ==================== -->
+    <!-- ==================== HOME / DASHBOARD SCREEN ==================== -->
     <section id="screen-home" class="screen screen-home active">
       <div class="home-backdrop"></div>
       <div class="home-container">
         <header class="brand-header">
-          <div class="brand-pill">ONLINE P2P MULTIPLAYER • NO SERVER NEEDED</div>
+          <div class="brand-pill">ONLINE P2P • DESKTOP &amp; MOBILE READY</div>
           <h1 class="brand-title">
             <span class="uno-word">UNO</span>
             <span class="nomercy-word">NO MERCY</span>
           </h1>
           <p class="brand-subtitle">
-            Stackable +2 / +4 / +6 / +10 • Color Roulette • 7-0 Hand Swaps • 25-Card Mercy Knockout
+            Real Black-Bordered Cards • +2 / +4 / +6 / +10 Stacking • Color Roulette • 25-Card Knockout
           </p>
+
+          <!-- Home Tabs -->
+          <nav class="home-tabs" role="tablist">
+            <button class="home-tab active" data-tab="play" role="tab" aria-selected="true">🎮 Play &amp; Rooms</button>
+            <button class="home-tab" data-tab="dashboard" role="tab" aria-selected="false">📊 Stats Dashboard</button>
+            <button class="home-tab" data-tab="cards" role="tab" aria-selected="false">🃏 Real Card Deck</button>
+          </nav>
         </header>
 
-        <div class="home-grid">
-          <!-- Profile & Play Card -->
-          <div class="glass-card play-panel">
-            <h2>Enter the Table</h2>
+        <!-- TAB 1: PLAY & ROOMS -->
+        <div id="tab-play" class="home-tab-panel active">
+          <div class="home-grid">
+            <!-- Profile & Play Card -->
+            <div class="glass-card play-panel">
+              <h2>Enter the Table</h2>
 
-            <div class="field-group">
-              <label for="input-player-name">Your Nickname</label>
-              <input id="input-player-name" type="text" maxlength="18" placeholder="e.g. Abhishek" autocomplete="nickname" />
-            </div>
-
-            <div class="field-group">
-              <label>Pick Your Avatar</label>
-              <div id="avatar-picker" class="avatar-picker"></div>
-            </div>
-
-            <div class="home-actions">
-              <button id="btn-create-room" class="btn btn-primary btn-lg">
-                <span>⚡ Create Online Room</span>
-                <small>Get a room code &amp; invite link for friends</small>
-              </button>
-
-              <div class="divider-or"><span>OR JOIN A FRIEND</span></div>
-
-              <div class="join-row">
-                <input id="input-room-code" type="text" maxlength="8" placeholder="ROOM CODE" class="code-input" />
-                <button id="btn-join-room" class="btn btn-accent">Join Room</button>
+              <div class="field-group">
+                <label for="input-player-name">Your Nickname</label>
+                <input id="input-player-name" type="text" maxlength="18" placeholder="e.g. Abhishek" autocomplete="nickname" />
               </div>
 
-              <button id="btn-play-solo" class="btn btn-ghost">
-                🤖 Play Solo vs AI Bots (Instant Practice)
-              </button>
+              <div class="field-group">
+                <label>Pick Your Avatar</label>
+                <div id="avatar-picker" class="avatar-picker"></div>
+              </div>
+
+              <div class="home-actions">
+                <button id="btn-create-room" class="btn btn-primary btn-lg">
+                  <span>⚡ Create Online Room</span>
+                  <small>Get a room code &amp; invite link for friends</small>
+                </button>
+
+                <div class="divider-or"><span>OR JOIN A FRIEND</span></div>
+
+                <div class="join-row">
+                  <input id="input-room-code" type="text" maxlength="8" placeholder="ROOM CODE" class="code-input" />
+                  <button id="btn-join-room" class="btn btn-accent">Join Room</button>
+                </div>
+
+                <button id="btn-play-solo" class="btn btn-ghost">
+                  🤖 Play Solo vs AI Bots (Instant Practice)
+                </button>
+              </div>
+
+              <div id="home-status" class="status-banner hidden"></div>
             </div>
 
-            <div id="home-status" class="status-banner hidden"></div>
+            <!-- Rules & Live Mini-Preview Card -->
+            <div class="glass-card rules-preview">
+              <div class="rules-header">
+                <h2>No Mercy Highlights</h2>
+                <button id="btn-home-rules" class="btn btn-sm btn-outline">Full Card Guide</button>
+              </div>
+
+              <div id="home-card-strip" class="home-card-strip"></div>
+
+              <ul class="mercy-highlights">
+                <li>
+                  <span class="hl-badge danger">💀 25</span>
+                  <div>
+                    <strong>The Mercy Rule</strong>
+                    <p>Hit 25 cards in your hand and you're <em>immediately knocked out</em>!</p>
+                  </div>
+                </li>
+                <li>
+                  <span class="hl-badge warn">+10</span>
+                  <div>
+                    <strong>Brutal Stacking</strong>
+                    <p>Stack Draw cards of equal or higher value (+2 → +4 → +6 → +10).</p>
+                  </div>
+                </li>
+                <li>
+                  <span class="hl-badge info">🎰</span>
+                  <div>
+                    <strong>Color Roulette &amp; Discard All</strong>
+                    <p>Force draws until a color hits, or dump every card of one color at once.</p>
+                  </div>
+                </li>
+                <li>
+                  <span class="hl-badge gold">7⇄0</span>
+                  <div>
+                    <strong>7-0 Chaos</strong>
+                    <p>Play <strong>7</strong> to swap hands with anyone; play <strong>0</strong> to rotate all hands!</p>
+                  </div>
+                </li>
+              </ul>
+            </div>
           </div>
+        </div>
 
-          <!-- Rules Preview Card -->
-          <div class="glass-card rules-preview">
-            <div class="rules-header">
-              <h2>What Makes It "No Mercy"?</h2>
-              <button id="btn-home-rules" class="btn btn-sm btn-outline">Full Card Guide</button>
+        <!-- TAB 2: SAMPLE & LIVE DASHBOARD -->
+        <div id="tab-dashboard" class="home-tab-panel">
+          <div class="dashboard-shell">
+            <div class="dash-topbar">
+              <div>
+                <h2>Player &amp; Table Dashboard</h2>
+                <p class="dash-sub">Live stats from your matches (pre-loaded with sample table history — updates automatically when you finish a match!)</p>
+              </div>
+              <div class="dash-actions">
+                <button id="btn-dash-quickplay" class="btn btn-sm btn-primary">⚡ Quick Solo Match</button>
+                <button id="btn-reset-stats" class="btn btn-sm btn-outline">Reset Stats</button>
+              </div>
             </div>
-            <ul class="mercy-highlights">
-              <li>
-                <span class="hl-badge danger">💀 25</span>
-                <div>
-                  <strong>The Mercy Rule</strong>
-                  <p>Hit 25 cards in your hand and you're <em>immediately knocked out</em> of the round!</p>
+
+            <div class="kpi-grid">
+              <div class="glass-card kpi-card">
+                <span class="kpi-label">Matches Played</span>
+                <strong id="kpi-matches" class="kpi-value">0</strong>
+                <span class="kpi-foot" id="kpi-mode-note">Sample + Live</span>
+              </div>
+              <div class="glass-card kpi-card">
+                <span class="kpi-label">Victories &amp; Win Rate</span>
+                <strong id="kpi-wins" class="kpi-value gold">0</strong>
+                <span class="kpi-foot" id="kpi-winrate">0% Win Rate</span>
+              </div>
+              <div class="glass-card kpi-card">
+                <span class="kpi-label">Mercy KOs Inflicted</span>
+                <strong id="kpi-kos" class="kpi-value danger">0</strong>
+                <span class="kpi-foot">25-Card Eliminations</span>
+              </div>
+              <div class="glass-card kpi-card">
+                <span class="kpi-label">Biggest Stack Seen</span>
+                <strong id="kpi-peak-stack" class="kpi-value warn">+0</strong>
+                <span class="kpi-foot">Draw Stack Record</span>
+              </div>
+            </div>
+
+            <div class="dash-two-col">
+              <div class="glass-card">
+                <div class="card-head">
+                  <h3>🏆 Table Leaderboard</h3>
+                  <span class="dash-pill">Top Players</span>
                 </div>
-              </li>
-              <li>
-                <span class="hl-badge warn">+10</span>
-                <div>
-                  <strong>Brutal Stacking</strong>
-                  <p>Stack Draw cards of equal or higher value (+2 → +4 → +6 → +10) onto the next player.</p>
+                <div id="dash-leaderboard" class="dash-table-list"></div>
+              </div>
+
+              <div class="glass-card">
+                <div class="card-head">
+                  <h3>🕒 Recent Match Feed</h3>
+                  <span class="dash-pill">History</span>
                 </div>
-              </li>
-              <li>
-                <span class="hl-badge info">🎰</span>
-                <div>
-                  <strong>Wild Color Roulette &amp; Discard All</strong>
-                  <p>Force opponents to draw until they hit a chosen color, or dump an entire color at once.</p>
-                </div>
-              </li>
-              <li>
-                <span class="hl-badge gold">7⇄0</span>
-                <div>
-                  <strong>7-0 Chaos</strong>
-                  <p>Play a <strong>7</strong> to swap hands with anyone; play a <strong>0</strong> so everyone passes hands!</p>
-                </div>
-              </li>
-            </ul>
+                <div id="dash-recent-matches" class="dash-table-list"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: REAL CARD DECK GALLERY -->
+        <div id="tab-cards" class="home-tab-panel">
+          <div class="glass-card">
+            <div class="card-head">
+              <div>
+                <h2>Authentic UNO No Mercy Deck</h2>
+                <p class="dash-sub">Every special action &amp; wild card in your deck rendered with black-bordered UNO No Mercy card art.</p>
+              </div>
+              <button id="btn-gallery-play" class="btn btn-sm btn-primary">Play Now</button>
+            </div>
+            <div id="card-gallery-grid" class="card-gallery-grid"></div>
           </div>
         </div>
       </div>
@@ -234,6 +320,12 @@
         </div>
       </header>
 
+      <!-- Mobile Event Strip (visible on small screens) -->
+      <div id="mobile-event-strip" class="mobile-event-strip">
+        <strong id="mobile-event-title">NO MERCY!</strong>
+        <span id="mobile-event-sub">Match starting...</span>
+      </div>
+
       <!-- Opponents Strip -->
       <div id="opponents-row" class="opponents-row"></div>
 
@@ -251,7 +343,10 @@
               <span id="draw-pile-count" class="pile-count-pill">100</span>
               <span id="draw-action-label" class="draw-action-label hidden">DRAW</span>
             </button>
-            <button id="btn-pass-turn" class="btn btn-sm btn-outline hidden">Pass Turn</button>
+            <div class="draw-helper-btns">
+              <button id="btn-auto-draw" class="btn btn-sm btn-accent hidden">Auto-Draw</button>
+              <button id="btn-pass-turn" class="btn btn-sm btn-outline hidden">Pass Turn</button>
+            </div>
           </div>
 
           <!-- Active Color & Direction & Stack -->
@@ -384,7 +479,7 @@
           <ul>
             <li><strong>Mercy Rule (25 Cards):</strong> If your hand ever reaches 25 cards (or the host's chosen limit), you are immediately <strong>Knocked Out</strong>! Last survivor or first to 0 cards wins.</li>
             <li><strong>Stacking:</strong> When hit with +2, +4, Wild Reverse +4, +6, or +10, you can stack any Draw card of <strong>equal or higher</strong> value onto the next player!</li>
-            <li><strong>Draw Until Playable:</strong> No playable card? Keep drawing until you pull one you can play (unless you hit the Mercy Limit first!).</li>
+            <li><strong>Draw Until Playable:</strong> No playable card? Keep drawing (or tap <strong>Auto-Draw</strong>) until you pull one you can play!</li>
             <li><strong>7-0 Rule:</strong> Playing a <strong>7</strong> lets you swap hands with any opponent. Playing a <strong>0</strong> forces everyone to pass their hand in the play direction.</li>
             <li><strong>Call UNO!:</strong> Press <strong>UNO!</strong> when you have 1–2 cards left, or opponents can click <strong>CATCH!</strong> to hit you with +2 cards.</li>
           </ul>
@@ -407,6 +502,7 @@
           onerror="var s=document.createElement('script');s.src='https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js';document.head.appendChild(s);"></script>
   <script defer src="js/audio.js"></script>
   <script defer src="js/engine.js"></script>
+  <script defer src="js/cards.js"></script>
   <script defer src="js/bot.js"></script>
   <script defer src="js/network.js"></script>
   <script defer src="js/ui.js"></script>

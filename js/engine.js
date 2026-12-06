@@ -239,6 +239,8 @@
       drawnThisTurn: false,
       winnerId: null,
       winReason: null,
+      peakStack: 0,
+      knockoutsCount: 0,
       turnStartedAt: Date.now(),
       logs: [],
       lastEvent: null,
@@ -285,6 +287,7 @@
     if (player.eliminated) return false;
     if (player.hand.length >= limit) {
       player.eliminated = true;
+      state.knockoutsCount = (state.knockoutsCount || 0) + 1;
       player.unoVulnerable = false;
       player.calledUno = false;
       player.eliminationReason = `Reached ${player.hand.length} cards (Mercy Limit: ${limit})`;
@@ -432,6 +435,7 @@
       case CARD_TYPES.WILD_DRAW_10: {
         const addVal = getDrawValue(card);
         state.pendingDraw += addVal;
+        state.peakStack = Math.max(state.peakStack || 0, state.pendingDraw);
         state.minStackValue = addVal;
         const nextIdx = getNextActiveIndex(state, state.currentPlayerIndex, 1);
         const victim = state.players[nextIdx];
@@ -445,6 +449,7 @@
       case CARD_TYPES.WILD_REVERSE_DRAW_4: {
         const addVal = 4;
         state.pendingDraw += addVal;
+        state.peakStack = Math.max(state.peakStack || 0, state.pendingDraw);
         state.minStackValue = addVal;
         if (activeCount === 2) {
           // In 2-player, Reverse acts as Skip so opponent gets targeted with +4
@@ -735,6 +740,37 @@
     return { ok: true, drewPlayable: playableNow };
   }
 
+  function drawUntilPlayableAction(state, playerId) {
+    if (state.phase !== 'PLAYING') return { ok: false, error: 'Cannot draw right now.' };
+    const playerIdx = getPlayerIndex(state, playerId);
+    if (playerIdx !== state.currentPlayerIndex) return { ok: false, error: 'Not your turn.' };
+    if (state.pendingDraw > 0) return drawCard(state, playerId);
+    if (!state.rules.drawUntilPlayable) return drawCard(state, playerId);
+
+    const player = state.players[playerIdx];
+    let drew = 0;
+    while (drew < 30) {
+      const card = drawOneCardFromPile(state);
+      player.hand.push(card);
+      player.calledUno = false;
+      player.unoVulnerable = false;
+      state.drawnThisTurn = true;
+      drew++;
+
+      if (checkMercyKnockout(state, player)) {
+        if (checkWinConditions(state)) return { ok: true, knockedOut: true };
+        advanceTurn(state, 1);
+        return { ok: true, knockedOut: true };
+      }
+
+      if (canPlayCard(state, playerId, card)) {
+        pushLog(state, `${player.name} drew ${drew} card(s) to find a playable card!`, 'info');
+        return { ok: true, drewPlayable: true, drewCount: drew };
+      }
+    }
+    return { ok: true };
+  }
+
   function passTurn(state, playerId) {
     if (state.phase !== 'PLAYING') return { ok: false, error: 'Invalid phase.' };
     const playerIdx = getPlayerIndex(state, playerId);
@@ -854,6 +890,8 @@
       discardPileCount: state.discardPile.length,
       winnerId: state.winnerId,
       winReason: state.winReason,
+      peakStack: state.peakStack || 0,
+      knockoutsCount: state.knockoutsCount || 0,
       turnStartedAt: state.turnStartedAt,
       logs: state.logs.slice(-20),
       lastEvent: state.lastEvent,
@@ -887,6 +925,7 @@
     chooseSwapTarget,
     resolveRouletteColor,
     drawCard,
+    drawUntilPlayableAction,
     passTurn,
     callUno,
     catchUno,
