@@ -1833,8 +1833,15 @@ select:focus {
   .kpi-grid { grid-template-columns: 1fr 1fr; gap: 10px; }
   .kpi-value { font-size: 1.55rem; }
 
-  .game-hud { padding: 6px 10px; }
-  .hud-badge { font-size: 0.7rem; padding: 4px 7px; }
+  .game-hud {
+    padding: 6px 8px;
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+  .hud-left,
+  .hud-right { gap: 4px; }
+  .game-hud .btn-sm { padding: 5px 8px; font-size: 0.76rem; }
+  .hud-badge { font-size: 0.66rem; padding: 3px 6px; }
 
   .opponents-row {
     flex-wrap: nowrap;
