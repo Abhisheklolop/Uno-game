@@ -17,6 +17,8 @@
   let chatOpen = false;
   let timerInterval = null;
   let recordedMatchKey = null;
+  const activeChatBubbles = new Map(); // playerId -> { text, expiresAt }
+  const seenChatIds = new Set();
 
   const Audio = global.UnoNoMercy.Audio;
   const Cards = global.UnoNoMercy.Cards;
@@ -180,6 +182,15 @@
     bindLobbyEvents();
     bindGameEvents();
     bindModalEvents();
+    syncMusicButton();
+  }
+
+  function syncMusicButton() {
+    const btn = $('btn-toggle-music');
+    if (!btn) return;
+    btn.classList.toggle('btn-music-off', !Audio.musicEnabled);
+    btn.textContent = Audio.musicEnabled ? '🎵' : '🎵✕';
+    btn.title = Audio.musicEnabled ? 'Music On (click to mute)' : 'Music Off (click to play)';
   }
 
   function renderAvatarPicker() {
@@ -352,6 +363,8 @@
     $('btn-leave-lobby').addEventListener('click', () => {
       roomManager.destroy();
       latestSync = null;
+      seenChatIds.clear();
+      activeChatBubbles.clear();
       showScreen('home');
     });
 
@@ -403,6 +416,8 @@
       roomManager.destroy();
       latestSync = null;
       clearInterval(timerInterval);
+      Audio.stopMusic();
+      activeChatBubbles.clear();
       renderDashboard();
       showScreen('home');
     });
@@ -426,9 +441,23 @@
       Audio.unoShout();
     });
 
+    $('btn-toggle-music').addEventListener('click', () => {
+      Audio.setMusicEnabled(!Audio.musicEnabled);
+      syncMusicButton();
+    });
+
     $('btn-toggle-sound').addEventListener('click', () => {
       Audio.setMuted(!Audio.muted);
       $('btn-toggle-sound').textContent = Audio.muted ? '🔇' : '🔊';
+    });
+
+    $('quick-chat-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const input = $('quick-chat-input');
+      const text = input.value.trim();
+      if (!text) return;
+      roomManager.sendAction({ type: 'CHAT', text });
+      input.value = '';
     });
 
     $('btn-game-rules').addEventListener('click', () => {
@@ -616,6 +645,10 @@
     const me = game.players.find((p) => p.id === myPlayerId);
     const mercyLimit = game.rules.mercyLimit;
 
+    if (Audio.musicEnabled) {
+      Audio.startMusic();
+    }
+
     $('hud-room-badge').textContent = 'ROOM: ' + lobby.roomCode;
     $('hud-mercy-badge').textContent = mercyLimit > 0 ? `💀 Mercy: ${mercyLimit}` : '∞ Classic';
 
@@ -637,6 +670,8 @@
           Audio.knockout();
         } else if (tone === 'danger' && game.pendingDraw > 0) {
           Audio.dangerStack();
+        } else if (tone === 'leave') {
+          Audio.playerLeft();
         } else if (tone === 'win') {
           Audio.win();
         } else {
@@ -723,6 +758,21 @@
 
       $('my-turn-badge').classList.toggle('hidden', !isMyTurn && game.pendingActorId !== myPlayerId);
 
+      const chancesEl = $('my-chances-badge');
+      if (chancesEl) {
+        const limit = game.rules.turnTimeLimit;
+        const maxT = game.rules.maxTimeouts || 3;
+        if (limit > 0 && !me.eliminated) {
+          const left = Math.max(0, maxT - (me.timeouts || 0));
+          chancesEl.classList.remove('hidden', 'warn', 'danger');
+          chancesEl.textContent = `⚡ ${left}/${maxT}`;
+          if (left === 1) chancesEl.classList.add('danger');
+          else if (left === 2) chancesEl.classList.add('warn');
+        } else {
+          chancesEl.classList.add('hidden');
+        }
+      }
+
       const showUnoBtn = !me.eliminated && me.cardCount <= 2 && !me.calledUno;
       $('btn-call-uno').classList.toggle('hidden', !showUnoBtn);
     }
@@ -744,7 +794,8 @@
     }
 
     renderMyHand(game, isMyTurn);
-    renderChat(chat);
+    renderChat(chat, myPlayerId);
+    renderMyChatBubble(myPlayerId);
     renderModals(game, myPlayerId, isHost);
 
     if (game.phase === 'ROUND_OVER') {
@@ -808,6 +859,14 @@
           uno.textContent = 'UNO!';
           cnt.appendChild(uno);
         }
+        if (game.rules.turnTimeLimit > 0 && !p.isBot && (p.timeouts || 0) > 0) {
+          const maxT = game.rules.maxTimeouts || 3;
+          const left = Math.max(0, maxT - p.timeouts);
+          const ch = document.createElement('span');
+          ch.className = 'chances-pill ' + (left <= 1 ? 'danger' : 'warn');
+          ch.textContent = `⚡${left}/${maxT}`;
+          cnt.appendChild(ch);
+        }
       }
       meta.appendChild(cnt);
       chip.appendChild(meta);
@@ -819,6 +878,14 @@
         kick.title = 'Remove disconnected player';
         kick.addEventListener('click', () => roomManager.removePlayer(p.id));
         chip.appendChild(kick);
+      }
+
+      const activeBubble = activeChatBubbles.get(p.id);
+      if (activeBubble && activeBubble.expiresAt > Date.now()) {
+        const b = document.createElement('div');
+        b.className = 'player-chat-bubble';
+        b.textContent = activeBubble.text;
+        chip.appendChild(b);
       }
 
       row.appendChild(chip);
@@ -923,8 +990,51 @@
     }
   }
 
-  function renderChat(chat) {
+  function renderMyChatBubble(myPlayerId) {
+    const pill = $('my-status-pill');
+    if (!pill) return;
+    pill.querySelectorAll('.player-chat-bubble').forEach((el) => el.remove());
+    const activeBubble = activeChatBubbles.get(myPlayerId);
+    if (activeBubble && activeBubble.expiresAt > Date.now()) {
+      const b = document.createElement('div');
+      b.className = 'player-chat-bubble';
+      b.textContent = activeBubble.text;
+      pill.appendChild(b);
+    }
+  }
+
+  function renderChat(chat, myPlayerId) {
     if (!chat) return;
+    let addedBubble = false;
+
+    for (const m of chat) {
+      if (!seenChatIds.has(m.id)) {
+        seenChatIds.add(m.id);
+        const isRecent = !m.ts || Date.now() - m.ts < 5000;
+        if (isRecent && m.senderId !== 'system') {
+          activeChatBubbles.set(m.senderId, {
+            text: m.text,
+            expiresAt: Date.now() + 5000,
+          });
+          addedBubble = true;
+          setTimeout(() => {
+            const cur = activeChatBubbles.get(m.senderId);
+            if (cur && cur.expiresAt <= Date.now()) {
+              activeChatBubbles.delete(m.senderId);
+              if (latestSync && latestSync.game) {
+                renderOpponents(latestSync.game, latestSync.myPlayerId, latestSync.lobby.hostId === latestSync.myPlayerId);
+                renderMyChatBubble(latestSync.myPlayerId);
+              }
+            }
+          }, 5100);
+        }
+      }
+    }
+
+    if (addedBubble && latestSync && latestSync.game) {
+      renderOpponents(latestSync.game, myPlayerId, latestSync.lobby.hostId === myPlayerId);
+    }
+
     if (chat.length > lastChatCount && !chatOpen) {
       $('chat-unread-dot').classList.remove('hidden');
     }
@@ -973,6 +1083,7 @@
     const tick = () => {
       const rem = Math.max(0, Math.ceil(limit - (Date.now() - game.turnStartedAt) / 1000));
       timerEl.textContent = `⏱ ${rem}s`;
+      timerEl.classList.toggle('timer-urgent', rem <= 5);
     };
     tick();
     timerInterval = setInterval(tick, 500);

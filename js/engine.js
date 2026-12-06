@@ -35,7 +35,8 @@
     sevenZeroRule: true,
     stackingRule: true,
     unoPenalty: 2,
-    turnTimeLimit: 0,      // 0 = off, or seconds (20, 30, 45)
+    turnTimeLimit: 15,     // default 15 seconds per turn (0 = off)
+    maxTimeouts: 3,        // 3 chances before player is removed
   };
 
   let uidCounter = 1;
@@ -209,6 +210,7 @@
       eliminationReason: null,
       calledUno: false,
       unoVulnerable: false,
+      timeouts: 0,
     }));
 
     // Deal 7 cards each
@@ -831,18 +833,30 @@
     return { ok: true };
   }
 
-  function eliminateDisconnectedPlayer(state, playerId) {
+  function eliminateDisconnectedPlayer(state, playerId, reason) {
     const idx = getPlayerIndex(state, playerId);
-    if (idx === -1) return;
+    if (idx === -1) return 0;
     const player = state.players[idx];
-    if (player.eliminated) return;
+    if (player.eliminated) return 0;
     player.eliminated = true;
-    player.eliminationReason = 'Left the match';
+    player.connected = false;
+    player.eliminationReason = reason || 'Left the match';
     const returned = player.hand.splice(0, player.hand.length);
+    const returnedCount = returned.length;
     state.drawPile = shuffle(state.drawPile.concat(returned));
-    pushLog(state, `🚪 ${player.name} left the game.`, 'system');
+    pushLog(
+      state,
+      `🚪 ${player.name} left the game — ${returnedCount} card(s) returned to the deck.`,
+      'warn'
+    );
+    setEventBanner(
+      state,
+      `${player.name} LEFT`,
+      `${returnedCount} card${returnedCount === 1 ? '' : 's'} returned to the deck`,
+      'leave'
+    );
 
-    if (checkWinConditions(state)) return;
+    if (checkWinConditions(state)) return returnedCount;
 
     if (state.pendingActorId === playerId) {
       state.phase = 'PLAYING';
@@ -855,6 +869,147 @@
       state.minStackValue = 0;
       advanceTurn(state, 1);
     }
+    return returnedCount;
+  }
+
+  function pickMostCommonColor(hand) {
+    const counts = { red: 0, blue: 0, green: 0, yellow: 0 };
+    for (const c of hand) {
+      if (counts[c.color] !== undefined) counts[c.color]++;
+    }
+    return COLORS.slice().sort((a, b) => counts[b] - counts[a])[0];
+  }
+
+  function handleTurnTimeout(state) {
+    if (!state || state.phase === 'ROUND_OVER') return null;
+
+    let actorId = null;
+    if (['CHOOSE_COLOR', 'CHOOSE_SWAP', 'ROULETTE_PICK'].includes(state.phase)) {
+      actorId = state.pendingActorId;
+    } else if (state.phase === 'PLAYING') {
+      const curr = state.players[state.currentPlayerIndex];
+      actorId = curr ? curr.id : null;
+    }
+    if (!actorId) return null;
+
+    const actor = state.players.find((p) => p.id === actorId);
+    if (!actor || actor.eliminated || actor.isBot) return null;
+
+    const maxStrikes = state.rules.maxTimeouts || 3;
+    actor.timeouts = (actor.timeouts || 0) + 1;
+
+    // On 3rd missed turn (0 chances left), remove player and return their cards
+    if (actor.timeouts >= maxStrikes) {
+      const returnedCount = eliminateDisconnectedPlayer(
+        state,
+        actor.id,
+        `Used all ${maxStrikes} chances (Timeout)`
+      );
+      pushLog(
+        state,
+        `⏱💀 ${actor.name} missed ${maxStrikes} turns and is OUT! (${returnedCount} card(s) returned to deck)`,
+        'danger'
+      );
+      setEventBanner(
+        state,
+        `OUT OF CHANCES (${maxStrikes}/${maxStrikes})`,
+        `${actor.name} removed — ${returnedCount} card(s) returned to deck`,
+        'leave'
+      );
+      return {
+        playerId: actor.id,
+        playerName: actor.name,
+        removed: true,
+        strikes: actor.timeouts,
+        maxStrikes,
+        returnedCount,
+      };
+    }
+
+    const chancesLeft = maxStrikes - actor.timeouts;
+    let actionNote = 'auto-played';
+
+    if (state.phase === 'CHOOSE_COLOR') {
+      const color = pickMostCommonColor(actor.hand);
+      chooseColor(state, actor.id, color);
+      actionNote = `picked ${color.toUpperCase()}`;
+    } else if (state.phase === 'ROULETTE_PICK') {
+      const color = COLORS[Math.floor(Math.random() * COLORS.length)];
+      resolveRouletteColor(state, actor.id, color);
+      actionNote = `spun ${color.toUpperCase()}`;
+    } else if (state.phase === 'CHOOSE_SWAP') {
+      const opps = state.players.filter((p) => !p.eliminated && p.id !== actor.id);
+      if (opps.length > 0) {
+        opps.sort((a, b) => a.hand.length - b.hand.length);
+        chooseSwapTarget(state, actor.id, opps[0].id);
+        actionNote = `swapped with ${opps[0].name}`;
+      }
+    } else if (state.phase === 'PLAYING') {
+      const playable = actor.hand.filter((c) => canPlayCard(state, actor.id, c));
+      if (playable.length > 0) {
+        const chosen = playable[Math.floor(Math.random() * playable.length)];
+        playCard(state, actor.id, chosen.id);
+        actionNote = `threw ${formatCardLabel(chosen)}`;
+        // Auto-resolve follow-up modal if timed-out card requires color/swap
+        if (state.phase === 'CHOOSE_COLOR' && state.pendingActorId === actor.id) {
+          chooseColor(state, actor.id, pickMostCommonColor(actor.hand));
+        } else if (state.phase === 'CHOOSE_SWAP' && state.pendingActorId === actor.id) {
+          const opps = state.players.filter((p) => !p.eliminated && p.id !== actor.id);
+          if (opps.length > 0) {
+            opps.sort((a, b) => a.hand.length - b.hand.length);
+            chooseSwapTarget(state, actor.id, opps[0].id);
+          }
+        }
+      } else {
+        // No playable card: take penalty or draw 1 card and force turn forward
+        const hadPenalty = state.pendingDraw > 0;
+        drawCard(state, actor.id);
+        actionNote = hadPenalty ? 'took draw penalty' : 'drew & passed';
+        if (
+          state.phase === 'PLAYING' &&
+          !actor.eliminated &&
+          state.players[state.currentPlayerIndex]?.id === actor.id
+        ) {
+          const newlyPlayable = actor.hand.find((c) => canPlayCard(state, actor.id, c));
+          if (newlyPlayable) {
+            playCard(state, actor.id, newlyPlayable.id);
+            actionNote = `drew & threw ${formatCardLabel(newlyPlayable)}`;
+            if (state.phase === 'CHOOSE_COLOR' && state.pendingActorId === actor.id) {
+              chooseColor(state, actor.id, pickMostCommonColor(actor.hand));
+            } else if (state.phase === 'CHOOSE_SWAP' && state.pendingActorId === actor.id) {
+              const opps = state.players.filter((p) => !p.eliminated && p.id !== actor.id);
+              if (opps.length > 0) chooseSwapTarget(state, actor.id, opps[0].id);
+            }
+          } else {
+            advanceTurn(state, 1);
+          }
+        }
+      }
+    }
+
+    if (state.phase !== 'ROUND_OVER') {
+      pushLog(
+        state,
+        `⏱ ${actor.name} missed 15s turn (${actor.timeouts}/${maxStrikes}) — ${actionNote} (${chancesLeft} chance${chancesLeft === 1 ? '' : 's'} left).`,
+        'warn'
+      );
+      setEventBanner(
+        state,
+        `TIMEOUT ${actor.timeouts}/${maxStrikes}`,
+        `${actor.name} ${actionNote} • ${chancesLeft} chance${chancesLeft === 1 ? '' : 's'} left`,
+        'warn'
+      );
+    }
+
+    return {
+      playerId: actor.id,
+      playerName: actor.name,
+      removed: false,
+      strikes: actor.timeouts,
+      maxStrikes,
+      chancesLeft,
+      actionNote,
+    };
   }
 
   /**
@@ -908,6 +1063,7 @@
         eliminationReason: p.eliminationReason,
         calledUno: p.calledUno,
         unoVulnerable: p.unoVulnerable,
+        timeouts: p.timeouts || 0,
       })),
     };
   }
@@ -930,6 +1086,7 @@
     callUno,
     catchUno,
     eliminateDisconnectedPlayer,
+    handleTurnTimeout,
     getPlayerView,
     formatCardLabel,
     isDrawCard,

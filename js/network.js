@@ -53,13 +53,33 @@
       this.gameState = null;
       this.botTimer = null;
       this.turnTimerInterval = null;
+      this.disconnectTimers = new Map(); // playerId -> timeoutId
       this.joinTimers = [];
       this.chatHistory = [];
 
       this._onVisibility = this.handleVisibilityChange.bind(this);
+      this._onBeforeUnload = this.handleBeforeUnload.bind(this);
       if (typeof document !== 'undefined') {
         document.addEventListener('visibilitychange', this._onVisibility);
       }
+      if (typeof global.addEventListener === 'function') {
+        global.addEventListener('beforeunload', this._onBeforeUnload);
+      }
+    }
+
+    handleBeforeUnload() {
+      this.sendByeIfClient();
+    }
+
+    sendByeIfClient() {
+      if (this.mode !== 'client') return;
+      try {
+        if (this.transport === 'mqtt' && this.mqttClient && this.mqttClient.connected && this.roomCode && this.mqttClientKey) {
+          this.mqttClient.publish(`${TOPIC_ROOT}${this.roomCode}/h/${this.mqttClientKey}`, JSON.stringify({ type: 'BYE' }), { qos: 0 });
+        } else if (this.hostConn && this.hostConn.open) {
+          this.hostConn.send({ type: 'BYE' });
+        }
+      } catch (_) {}
     }
 
     handleVisibilityChange() {
@@ -91,9 +111,14 @@
         clearTimeout(t);
       }
       this.joinTimers = [];
+      for (const t of this.disconnectTimers.values()) {
+        clearTimeout(t);
+      }
+      this.disconnectTimers.clear();
     }
 
     destroy() {
+      this.sendByeIfClient();
       this.clearTimers();
       if (this.hostConn) {
         try { this.hostConn.close(); } catch (_) {}
@@ -306,7 +331,7 @@
         const entry = this.mqttPeers.get(clientKey);
         if (entry) {
           this.mqttPeers.delete(clientKey);
-          this.handlePlayerDisconnect(entry.playerId);
+          this.handlePlayerExplicitLeave(entry.playerId);
         }
         return;
       }
@@ -396,6 +421,15 @@
         return;
       }
 
+      if (msg.type === 'BYE') {
+        const entry = this.clientConns.get(conn.peer);
+        if (entry) {
+          this.clientConns.delete(conn.peer);
+          this.handlePlayerExplicitLeave(entry.playerId);
+        }
+        return;
+      }
+
       const entry = this.clientConns.get(conn.peer);
       if (!entry) return;
       this.processPlayerAction(entry.playerId, msg);
@@ -412,6 +446,10 @@
         : null;
 
       if (existing) {
+        if (this.disconnectTimers.has(existing.id)) {
+          clearTimeout(this.disconnectTimers.get(existing.id));
+          this.disconnectTimers.delete(existing.id);
+        }
         existing.connected = true;
         existing.name = name;
         existing.avatar = avatar;
@@ -449,18 +487,82 @@
       return { ok: true, playerId: newId };
     }
 
+    handlePlayerExplicitLeave(playerId) {
+      if (!this.lobby) return;
+      if (this.disconnectTimers.has(playerId)) {
+        clearTimeout(this.disconnectTimers.get(playerId));
+        this.disconnectTimers.delete(playerId);
+      }
+      const lp = this.lobby.players.find((p) => p.id === playerId);
+      const playerName = lp ? lp.name : 'A player';
+
+      if (!this.gameState) {
+        this.lobby.players = this.lobby.players.filter((p) => p.id !== playerId);
+        this.pushSystemChat(`🚪 ${playerName} left the lobby.`);
+        this.broadcastAll();
+        return;
+      }
+
+      const returnedCount = global.UnoNoMercy.Engine.eliminateDisconnectedPlayer(
+        this.gameState,
+        playerId,
+        'Left the match'
+      );
+      const notice = `🚪 ${playerName} left the game! (${returnedCount} card${returnedCount === 1 ? '' : 's'} returned to deck)`;
+      this.pushSystemChat(notice);
+      this.broadcastNotice(notice);
+      this.broadcastAll();
+      this.scheduleBotIfNeeded();
+    }
+
     handlePlayerDisconnect(playerId) {
       if (!this.lobby) return;
       const lp = this.lobby.players.find((p) => p.id === playerId);
       if (lp) lp.connected = false;
 
-      if (this.gameState) {
-        const gp = this.gameState.players.find((p) => p.id === playerId);
-        if (gp) gp.connected = false;
-      } else {
+      if (!this.gameState) {
+        const name = lp ? lp.name : 'A player';
         this.lobby.players = this.lobby.players.filter((p) => p.id !== playerId);
+        this.pushSystemChat(`🚪 ${name} disconnected from the lobby.`);
+        this.broadcastAll();
+        return;
       }
+
+      const gp = this.gameState.players.find((p) => p.id === playerId);
+      if (gp) gp.connected = false;
       this.broadcastAll();
+
+      // Give 12s grace to reconnect (e.g. accidental page refresh), then return their cards & notify
+      if (!this.disconnectTimers.has(playerId)) {
+        const t = setTimeout(() => {
+          this.disconnectTimers.delete(playerId);
+          if (!this.gameState) return;
+          const target = this.gameState.players.find((p) => p.id === playerId);
+          if (!target || target.connected || target.eliminated) return;
+          const returnedCount = global.UnoNoMercy.Engine.eliminateDisconnectedPlayer(
+            this.gameState,
+            playerId,
+            'Disconnected'
+          );
+          const notice = `🚪 ${target.name} left the game! (${returnedCount} card${returnedCount === 1 ? '' : 's'} returned to deck)`;
+          this.pushSystemChat(notice);
+          this.broadcastNotice(notice);
+          this.broadcastAll();
+          this.scheduleBotIfNeeded();
+        }, 12000);
+        this.disconnectTimers.set(playerId, t);
+      }
+    }
+
+    broadcastNotice(message) {
+      this.emitToast(message);
+      const payload = { type: 'PLAYER_LEFT_NOTICE', message };
+      for (const entry of this.clientConns.values()) {
+        if (entry.conn.open) entry.conn.send(payload);
+      }
+      for (const ck of this.mqttPeers.keys()) {
+        this.publishToMqttClient(ck, payload);
+      }
     }
 
     // --- Online Client Mode (MQTT WSS first, automatic PeerJS+TURN fallback) ---
@@ -594,6 +696,9 @@
         if (msg.type === 'REACTION' && this.cb.onReaction) {
           this.cb.onReaction(msg);
         }
+        if (msg.type === 'PLAYER_LEFT_NOTICE') {
+          this.emitToast(msg.message);
+        }
         if (msg.type === 'ERROR_TOAST') {
           this.emitToast(msg.message);
         }
@@ -653,6 +758,9 @@
           }
           if (msg.type === 'REACTION' && this.cb.onReaction) {
             this.cb.onReaction(msg);
+          }
+          if (msg.type === 'PLAYER_LEFT_NOTICE') {
+            this.emitToast(msg.message);
           }
           if (msg.type === 'ERROR_TOAST') {
             this.emitToast(msg.message);
@@ -951,38 +1059,22 @@
         if (elapsed < limit) return;
 
         const Engine = global.UnoNoMercy.Engine;
-        if (this.gameState.phase === 'CHOOSE_COLOR') {
-          Engine.chooseColor(this.gameState, this.gameState.pendingActorId, Engine.COLORS[0]);
-        } else if (this.gameState.phase === 'ROULETTE_PICK') {
-          Engine.resolveRouletteColor(this.gameState, this.gameState.pendingActorId, Engine.COLORS[0]);
-        } else if (this.gameState.phase === 'CHOOSE_SWAP') {
-          const opp = this.gameState.players.find(
-            (p) => !p.eliminated && p.id !== this.gameState.pendingActorId
+        const outcome = Engine.handleTurnTimeout(this.gameState);
+        if (!outcome) return;
+
+        if (outcome.removed) {
+          this.broadcastNotice(
+            `⏱💀 ${outcome.playerName} used all ${outcome.maxStrikes} chances and was removed (${outcome.returnedCount} cards returned to deck).`
           );
-          if (opp) Engine.chooseSwapTarget(this.gameState, this.gameState.pendingActorId, opp.id);
-        } else if (this.gameState.phase === 'PLAYING') {
-          const curr = this.gameState.players[this.gameState.currentPlayerIndex];
-          if (curr && !curr.isBot) {
-            Engine.drawCard(this.gameState, curr.id);
-            if (
-              this.gameState.phase === 'PLAYING' &&
-              this.gameState.players[this.gameState.currentPlayerIndex]?.id === curr.id
-            ) {
-              const playable = curr.hand.find((c) => Engine.canPlayCard(this.gameState, curr.id, c));
-              if (playable) {
-                Engine.playCard(this.gameState, curr.id, playable.id);
-              } else {
-                this.gameState.currentPlayerIndex =
-                  (this.gameState.currentPlayerIndex + this.gameState.direction + this.gameState.players.length) %
-                  this.gameState.players.length;
-                this.gameState.turnStartedAt = Date.now();
-              }
-            }
-          }
+        } else {
+          this.broadcastNotice(
+            `⏱ ${outcome.playerName} timed out (${outcome.strikes}/${outcome.maxStrikes}) — ${outcome.actionNote}!`
+          );
         }
+
         this.broadcastAll();
         this.scheduleBotIfNeeded();
-      }, 1000);
+      }, 500);
     }
 
     pushSystemChat(text) {

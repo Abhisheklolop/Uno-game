@@ -268,14 +268,14 @@
 
               <div class="rule-item">
                 <div>
-                  <strong>Turn Timer</strong>
-                  <small>Auto-draw if a player takes too long</small>
+                  <strong>Turn Timer (3 Chances)</strong>
+                  <small>Auto-throws a card if missed; 3 misses = out</small>
                 </div>
                 <select id="rule-turn-timer" class="rule-select">
-                  <option value="0" selected>Off</option>
+                  <option value="15" selected>15 Seconds (Default)</option>
                   <option value="20">20 Seconds</option>
                   <option value="30">30 Seconds</option>
-                  <option value="45">45 Seconds</option>
+                  <option value="0">Off</option>
                 </select>
               </div>
             </div>
@@ -312,7 +312,8 @@
 
         <div class="hud-right">
           <span id="hud-timer" class="hud-badge timer-badge hidden">⏱ 30s</span>
-          <button id="btn-toggle-sound" class="btn btn-sm btn-outline" title="Toggle Sound">🔊</button>
+          <button id="btn-toggle-music" class="btn btn-sm btn-outline" title="Toggle Background Music">🎵</button>
+          <button id="btn-toggle-sound" class="btn btn-sm btn-outline" title="Toggle Sound FX">🔊</button>
           <button id="btn-game-rules" class="btn btn-sm btn-outline">Rules</button>
           <button id="btn-toggle-chat" class="btn btn-sm btn-outline">
             💬 <span id="chat-unread-dot" class="unread-dot hidden"></span>
@@ -379,7 +380,7 @@
       <!-- Bottom Player Controls & Hand -->
       <footer class="player-dock">
         <div class="dock-toolbar">
-          <div class="my-status-pill">
+          <div class="my-status-pill" id="my-status-pill">
             <span id="my-avatar-badge" class="my-avatar">😈</span>
             <div>
               <strong id="my-name-label">You</strong>
@@ -390,12 +391,17 @@
                 </div>
               </div>
             </div>
+            <span id="my-chances-badge" class="chances-pill hidden">⚡ 3/3</span>
             <span id="my-turn-badge" class="turn-pill hidden">YOUR TURN</span>
           </div>
 
           <div class="dock-action-buttons">
             <button id="btn-call-uno" class="btn btn-uno hidden">🔥 UNO!</button>
             <div id="catch-uno-container" class="catch-uno-container"></div>
+            <form id="quick-chat-form" class="quick-chat-form">
+              <input id="quick-chat-input" type="text" maxlength="100" placeholder="Quick chat..." autocomplete="off" />
+              <button type="submit" class="btn btn-sm btn-accent">Send</button>
+            </form>
             <div class="reaction-strip">
               <button class="reaction-btn" data-emoji="😈" title="Evil Laugh">😈</button>
               <button class="reaction-btn" data-emoji="💀" title="Dead">💀</button>

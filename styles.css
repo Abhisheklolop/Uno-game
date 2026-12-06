@@ -910,6 +910,35 @@ select:focus {
   border-color: rgba(250, 204, 21, 0.4);
 }
 
+.timer-badge.timer-urgent {
+  background: rgba(239, 68, 68, 0.25);
+  color: #fca5a5;
+  border-color: #ef4444;
+  animation: pulseGlow 0.7s infinite;
+}
+
+.chances-pill {
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: rgba(34, 197, 94, 0.18);
+  color: #86efac;
+  border: 1px solid rgba(34, 197, 94, 0.4);
+}
+
+.chances-pill.warn {
+  background: rgba(249, 115, 22, 0.22);
+  color: #fdba74;
+  border-color: rgba(249, 115, 22, 0.5);
+}
+
+.chances-pill.danger {
+  background: rgba(239, 68, 68, 0.24);
+  color: #fca5a5;
+  border-color: rgba(239, 68, 68, 0.6);
+}
+
 .hud-center {
   flex: 1;
   display: flex;
@@ -956,6 +985,12 @@ select:focus {
 .mobile-event-strip.win {
   background: rgba(34, 197, 94, 0.22);
   border-color: rgba(34, 197, 94, 0.55);
+}
+
+.event-banner.leave,
+.mobile-event-strip.leave {
+  background: rgba(245, 158, 11, 0.22);
+  border-color: rgba(245, 158, 11, 0.6);
 }
 
 .unread-dot {
@@ -1059,6 +1094,72 @@ select:focus {
   font-size: 1.6rem;
   pointer-events: none;
   animation: floatUpFade 1.8s ease forwards;
+}
+
+.player-chat-bubble {
+  position: absolute;
+  left: 50%;
+  bottom: calc(100% + 8px);
+  transform: translateX(-50%);
+  background: rgba(15, 23, 42, 0.96);
+  border: 1.5px solid #facc15;
+  color: #f8fafc;
+  font-size: 0.78rem;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 12px;
+  max-width: 190px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+  z-index: 45;
+  pointer-events: none;
+  animation: popIn 0.16s ease;
+}
+
+.opponent-chip .player-chat-bubble {
+  bottom: auto;
+  top: calc(100% + 6px);
+}
+
+.player-chat-bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  border: 6px solid transparent;
+}
+
+.opponent-chip .player-chat-bubble::after {
+  bottom: 100%;
+  border-bottom-color: #facc15;
+}
+
+.my-status-pill {
+  position: relative;
+}
+
+.my-status-pill .player-chat-bubble::after {
+  top: 100%;
+  border-top-color: #facc15;
+}
+
+.quick-chat-form {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.quick-chat-form input {
+  width: 138px;
+  padding: 6px 10px;
+  font-size: 0.82rem;
+  border-radius: 9px;
+}
+
+.btn-music-off {
+  opacity: 0.55;
 }
 
 /* Center Arena */
@@ -1887,6 +1988,10 @@ select:focus {
 
   .reaction-strip {
     display: none;
+  }
+
+  .quick-chat-form input {
+    width: 112px;
   }
 
   .player-hand {
